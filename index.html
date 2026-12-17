@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  font-family: Georgia, serif;
+  text-align: center;
+  color: #000000;
+}
+
+.widget {
+  background: #FFFFFF;
+  border-radius: 8px;
+  padding: 16px 12px;
+}
+
+#title {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+
+#datetime {
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+
+.match {
+  display: grid;
+  grid-template-columns: 1fr 20px 1fr;
+  align-items: end;
+  max-width: 260px;
+  margin: auto;
+}
+
+.team {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.score {
+  font-size: 46px;
+  font-weight: bold;
+  line-height: 1.2;
+}
+
+#lotteScore {
+  color: #D99BB1;
+}
+
+#opponentScore {
+  color: #000000;
+}
+
+.colon {
+  font-size: 32px;
+  line-height: 1.6;
+}
+
+#notice {
+  font-size: 11px;
+  margin-top: 8px;
+  color: #999999;
+}
+
+#notice:empty {
+  display: none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="widget">
+
+  <div id="title">LOTTE GIANTS</div>
+
+  <div id="datetime">Loading...</div>
+
+  <div class="match">
+
+    <div>
+      <div class="team">LOTTE</div>
+      <div class="score" id="lotteScore">-</div>
+    </div>
+
+    <div class="colon">:</div>
+
+    <div>
+      <div class="team" id="opponent">-</div>
+      <div class="score" id="opponentScore">-</div>
+    </div>
+
+  </div>
+
+  <div id="notice"></div>
+
+</div>
+
+<script>
+
+const el = id => document.getElementById(id);
+
+const teamNames = {
+  2001: "KIA",
+  2002: "KT",
+  2003: "LG",
+  2004: "NC",
+  2005: "SSG",
+  2006: "DOOSAN",
+  2007: "LOTTE",
+  2008: "SAMSUNG",
+  2009: "KIWOOM",
+  2010: "HANWHA"
+};
+
+async function loadSeason(year) {
+
+  const url =
+    "https://raw.githubusercontent.com/" +
+    "dentearl/kbo-data/main/data/kbo/" +
+    year + ".json";
+
+  const response = await fetch(url, {
+    cache: "no-cache"
+  });
+
+  if (!response.ok) {
+    throw new Error("Data unavailable");
+  }
+
+  const games = await response.json();
+
+  return games.filter(game => {
+
+    const home = game.teams?.home;
+    const away = game.teams?.away;
+
+    return game.isFinal === true &&
+      game.isPostseason !== true &&
+      Number.isFinite(home?.score) &&
+      Number.isFinite(away?.score) &&
+      (
+        home?.team?.id === 2007 ||
+        away?.team?.id === 2007
+      ) &&
+      Date.parse(game.gameDate) <= Date.now();
+
+  }).sort((a, b) =>
+    Date.parse(b.gameDate) -
+    Date.parse(a.gameDate)
+  );
+}
+
+let displayed = false;
+
+async function update() {
+
+  try {
+
+    const year = Number(
+      new Intl.DateTimeFormat("en", {
+        timeZone: "Asia/Seoul",
+        year: "numeric"
+      }).format(new Date())
+    );
+
+    let games = [];
+
+    try {
+      games = await loadSeason(year);
+    } catch (e) {}
+
+    if (!games.length) {
+      games = await loadSeason(year - 1);
+    }
+
+    if (!games.length) {
+      throw new Error("No games found");
+    }
+
+    const game = games[0];
+
+    const home = game.teams.home;
+    const away = game.teams.away;
+
+    const lotte =
+      home.team.id === 2007 ? home : away;
+
+    const opponent =
+      home.team.id === 2007 ? away : home;
+
+    el("datetime").textContent =
+      game.officialDate.replaceAll("-", ".") +
+      " " + (game.time || "");
+
+    el("lotteScore").textContent =
+      lotte.score;
+
+    el("opponentScore").textContent =
+      opponent.score;
+
+    el("opponent").textContent =
+      teamNames[opponent.team.id] ||
+      opponent.team.abbrev;
+
+    el("notice").textContent = "";
+
+    displayed = true;
+
+  } catch (error) {
+
+    if (!displayed) {
+      el("datetime").textContent =
+        "경기 정보 불러오기 실패";
+    }
+
+    el("notice").textContent =
+      "경기 데이터 연결을 확인해 주세요.";
+
+  }
+}
+
+update();
+
+setInterval(update, 600000);
+
+</script>
+
+</body>
+</html>
